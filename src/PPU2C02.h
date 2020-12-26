@@ -1,11 +1,13 @@
 
 #ifndef NESEMULATOR_PPU2C02_H
 #define NESEMULATOR_PPU2C02_H
-#endif //NESEMULATOR_PPU2C02_H
-
+#include "SFML/Graphics.hpp"
+#include "Screen.h"
 #include <cstdint>
+#include "Bus.h"
+#include <functional>
 
-class Bus;
+
 /**
  *  Emulating the NES picture processing unit.
  *  Documentation from https://wiki.nesdev.com
@@ -13,11 +15,67 @@ class Bus;
 class PPU2C02 {
 
 public:
-    PPU2C02();
+    PPU2C02(Bus& mainBus, Screen& screen);
 
     ~PPU2C02();
+    void setNMI(std::function<void(void)> nmi);
+    Bus &bus;
+    uint16_t scanLine = 0;
+    uint16_t cycle = 0;
+    uint16_t even = 1;
+    std::function<void(void)> nmiVblank;
 
-    Bus *bus;
+    // Background Registers https://wiki.nesdev.com/w/index.php/PPU_rendering#Preface
+
+    uint8_t fine_scroll;
+
+    uint8_t vram_buffer_r;
+    uint8_t vram_buffer_d;
+    uint8_t vram_buffer_w;
+
+    int valid_read;
+    int valid_write;
+
+    /**
+     * 2 16-bit shift registers - These contain the pattern table data for two tiles. Every 8 cycles, the data for the
+     * next tile is loaded into the upper 8 bits of this shift register. Meanwhile, the pixel to render is fetched from
+     * one of the lower 8 bits.
+     */
+    uint16_t shift_registers16[2];
+    /**
+     * 2 8-bit shift registers - These contain the palette attributes for the lower 8 pixels of the 16-bit shift register.
+     * These registers are fed by a latch which contains the palette attribute for the next tile. Every 8 cycles, the latch
+     * is loaded with the palette attribute for the next tile.
+     */
+    uint8_t shift_registers8[2];
+
+    // Sprite Registers
+    /**
+     * Primary OAM (holds 64 sprites for the frame)
+     */
+    uint64_t sprite_oam_prim;
+    /**
+     * Secondary OAM (holds 8 sprites for the current scanline)
+     */
+    uint64_t sprite_oam_seco;
+
+    /**
+     * 8 pairs of 8-bit shift registers - These contain the pattern table data for up to 8 sprites, to be rendered on
+     * the current scanline. Unused sprites are loaded with an all-transparent set of values.
+     */
+    uint8_t sprite_shift_register_pairs8[16];
+
+    /**
+     * 8 latches - These contain the attribute bytes for up to 8 sprites.
+     */
+    uint8_t sprite_latches[8];
+
+    uint16_t sprite_counters[8];
+
+
+    //Variables for the Screen
+    bool frameDone = false;
+    Screen &ppuScreen;
 
     //MEMORY MAP
     /*
@@ -35,14 +93,6 @@ public:
     uint8_t attr_table[512];
     uint8_t sprite_palette[16];
     uint8_t image_palette[16];
-
-
-    uint8_t vram_buffer_r;
-    uint8_t vram_buffer_d;
-    uint8_t vram_buffer_w;
-
-    int valid_read;
-    int valid_write;
 
     /**
      * Resets Buffer values.
@@ -252,9 +302,11 @@ public:
     uint8_t readPPU(uint16_t address);
 
     void writePPU(uint16_t address, uint8_t data);
-
-    void bindToBus(Bus *ourBus) {bus = ourBus;}
-
+/*
+    void bindToBus(Bus *ourBus, Screen *screen1) {
+        bus = ourBus;
+    }
+*/
     void clock();
 
     /**
@@ -268,3 +320,4 @@ public:
     void display_pixel(uint16_t p);
 
 };
+#endif //NESEMULATOR_PPU2C02_H

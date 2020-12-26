@@ -1,21 +1,37 @@
 
-#include "Bus.h"
+#include <random>
+#include <functional>
 #include "PPU2C02.h"
+#include "Bus.h"
 
 
-PPU2C02::PPU2C02() {
+PPU2C02::PPU2C02(Bus& mainBus, Screen& screen) :
+        ppuScreen(screen),
+        bus(mainBus)
+{
     // Todo Init Code, Bus ect...
     // Set IRQ Ignore bit
     /*
      * https://wiki.nesdev.com/w/index.php/IRQ
      */
     // memory init
-    for (uint8_t & text : this->VRAM) {
-        text = 0x00;
-    }
-    for (uint8_t & text : this->SPR_RAM) {
-        text = 0x00;
-    }
+    for (uint8_t & text : this->name_table)     { text = 0x00; }
+    for (uint8_t & text : this->attr_table)     { text = 0x00; }
+    for (uint8_t & text : this->sprite_palette) { text = 0x00; }
+    for (uint8_t & text : this->image_palette)  { text = 0x00; }
+    for (uint8_t & text : this->SPR_RAM)        { text = 0x00; }
+
+    // reg init
+    this->sprite_oam_prim = 0;
+    this->sprite_oam_seco = 0;
+
+    for (uint16_t & text : this->shift_registers16)             { text = 0x00; }
+    for (uint8_t & text : this->shift_registers8)               { text = 0x00; }
+    for (uint8_t & text : this->sprite_shift_register_pairs8)   { text = 0x00; }
+    for (uint8_t & text : this->sprite_latches)                 { text = 0x00; }
+    for (uint16_t & text : this->sprite_counters)               { text = 0x00; }
+
+
     // Buffer
     this->reset_buff();
     // disable PPU2C02 NMI and rendering
@@ -43,6 +59,7 @@ PPU2C02::PPU2C02() {
         {0, 0, 0},
         {0, 0, 0},
         {0, 0, 0},
+
         {152, 150, 152},
         {8, 76, 196},
         {48, 50, 236},
@@ -59,6 +76,7 @@ PPU2C02::PPU2C02() {
         {0, 0, 0},
         {0, 0, 0},
         {0, 0, 0},
+
         {236, 238, 236},
         {76, 154, 236},
         {120, 124, 236},
@@ -75,6 +93,7 @@ PPU2C02::PPU2C02() {
         {60, 60, 60},
         {0, 0, 0},
         {0, 0, 0},
+
         {236, 238, 236},
         {168, 204, 236},
         {188, 188, 236},
@@ -99,6 +118,10 @@ PPU2C02::PPU2C02() {
 }
 
 PPU2C02::~PPU2C02() = default;
+
+void PPU2C02::setNMI(std::function<void()> nmi) {
+    nmiVblank = nmi;
+}
 
 void PPU2C02::set_ppu_ctrl(CTRL_MASK b, bool status) {
     if (status) {
@@ -250,7 +273,7 @@ uint8_t PPU2C02::readPPU(uint8_t address) {
 uint8_t PPU2C02::readPPU(uint16_t address) {
     address = address & 0x4000;
     if (address <= 0x1FFF) {
-        return bus->cartridge.chrData[address];
+        return bus.cartridge.chrData[address];
     } else if (address <= 0x3EFF) {
         address = (address & 0x0400);
         if (address < 0x0200) {
@@ -269,7 +292,6 @@ uint8_t PPU2C02::readPPU(uint16_t address) {
     return 0;
 }
 
-
 void PPU2C02::writePPU(uint16_t address, uint8_t data) {
    /* if (this->get_ppu_stat() & VBLANK) {
         return;
@@ -283,7 +305,7 @@ void PPU2C02::writePPU(uint16_t address, uint8_t data) {
     }*/
     address = address & 0x4000;
     if (address <= 0x1FFF) {
-        bus->cartridge.chrData[address] = data;
+        bus.cartridge.chrData[address] = data;
     } else if (address <= 0x3EFF) {
         address = (address & 0x0400);
         if (address < 0x0200) {
@@ -375,39 +397,22 @@ void PPU2C02::writeCPU(uint16_t address, uint8_t data) {
 }
 
 void PPU2C02::clock() {
+    //bus->renderer->updatePixel();
+    scanLine = (scanLine+1)%260;
+    switch (scanLine) {
+        case 200:
+            frameDone = true;
+            nmiVblank();
+            break;
+        default:
+            break;
+    }
+    even = !even;
 //does nothing for now
 }
 
 
 void PPU2C02::display_pixel(uint16_t p) {
-    // -> nesdoc page 19
-    if (p > 1024) {
-        return;
-    }
-    std::string buff_out;
-    if (p % 2 == 1) p--;
-    int i = p * 8;
-    int j = i + 8;
-    while (true) {
-        uint8_t p_1 = this->VRAM[i];
-        uint8_t p_2 = this->VRAM[j];
-        for (int b = 0; b < 8; b++) {
-            if (p_1 & 1 << b && p_2 & 1 << b) {
-                buff_out.append("3 ");
-            } else if (p_1 & 1 << b) {
-                buff_out.append("1 ");
-            } else if (p_2 & 1 << b) {
-                buff_out.append("2 ");
-            } else {
-                buff_out.append("0 ");
-            }
-        }
-        buff_out.append("\n");
-        i++;
-        j++;
-        if (i % 8 == 0) {
-            break;
-        }
-    }
-    cout << buff_out.c_str() << endl;
+    return;
+    // reconfigure for separate memory tables
 }
